@@ -7,7 +7,7 @@
 
 set -euo pipefail
 
-VERSION="0.4.1"
+VERSION="0.5.0"
 PROG=$(basename "$0")
 CONFIG="$HOME/.ssh/config"
 # Local ports start here: clear of common dev ports (3000, 5173, 8000, 8080,
@@ -35,8 +35,9 @@ Set up a server
   $PROG add <name> <user@address> [ssh-port]
       Add a server to ~/.ssh/config, then set up key login.
   $PROG key <host>
-      Set up key login. Makes an SSH key if you have none, then copies it
-      to the server with ssh-copy-id. Asks before each step.
+      Set up key login. Uses the keys in your SSH agent (such as Bitwarden
+      or 1Password), else your key in ~/.ssh, else makes one. If key login
+      already works, adds the agent's keys as spare keys. Asks first.
   $PROG save <host> [local-port] [remote-port]
       Save a tunnel as "Host <host>-tunnel" in ~/.ssh/config. The remote
       port defaults to 80. The local port defaults to the first one from
@@ -546,36 +547,123 @@ find_key() {
     return 1
 }
 
-# Make key login work: make a key if there is none, then copy it to the server.
+# The public keys an SSH agent holds, such as Bitwarden's or 1Password's.
+agent_keys() { ssh-add -L 2>/dev/null | grep -E '^(ssh|ecdsa|sk)-' || true; }
+
+agent_label() {
+    case ${SSH_AUTH_SOCK:-} in
+        *bitwarden*) echo "Bitwarden" ;;
+        *1password*|*2BUA8C4S2C*) echo "1Password" ;;
+        *) echo "your SSH agent" ;;
+    esac
+}
+
+# The agent keys that the server's authorized_keys does not have yet.
+# Needs a working key login.
+missing_on_server() {
+    local host=$1 keys=$2 installed k body
+    installed=$(ssh -n -o BatchMode=yes -o ConnectTimeout=8 "$host" 'cat ~/.ssh/authorized_keys 2>/dev/null' 2>/dev/null) || return 1
+    while IFS= read -r k; do
+        [ -n "$k" ] || continue
+        body=$(awk '{ print $2 }' <<< "$k")
+        grep -qF -- "$body" <<< "$installed" || echo "$k"
+    done <<< "$keys"
+}
+
+# Add public keys to the server's ~/.ssh/authorized_keys, skipping keys it
+# has. ssh asks for the server's password if key login does not work yet.
+install_keys() {
+    local host=$1 keys=$2
+    # shellcheck disable=SC2016
+    ssh -o ConnectTimeout=15 "$host" 'umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys || exit 1
+        n=0
+        while IFS= read -r k; do
+            [ -n "$k" ] || continue
+            body=$(echo "$k" | cut -d" " -f2)
+            grep -qF -- "$body" ~/.ssh/authorized_keys || { printf "%s\n" "$k" >> ~/.ssh/authorized_keys; n=$((n + 1)); }
+        done
+        command -v restorecon >/dev/null 2>&1 && restorecon -F ~/.ssh ~/.ssh/authorized_keys 2>/dev/null
+        echo "Added $n key(s) to ~/.ssh/authorized_keys on $(hostname)."' <<< "$keys"
+}
+
+# True if this one key logs in. With a private key file, ssh uses it.
+# Without one, ssh takes the private half from the agent.
+key_works() {
+    local host=$1 key=$2 file=${3:-} tmp ok=1
+    if [ -n "$file" ]; then
+        ssh -n -o BatchMode=yes -o ConnectTimeout=8 -o IdentitiesOnly=yes -i "$file" "$host" true 2>/dev/null
+        return
+    fi
+    tmp=$(mktemp)
+    echo "$key" > "$tmp"
+    ssh -n -o BatchMode=yes -o ConnectTimeout=8 -o IdentitiesOnly=yes -i "$tmp" "$host" true 2>/dev/null && ok=0
+    rm -f "$tmp"
+    return $ok
+}
+
+# Make key login work. Prefers the keys in an SSH agent, such as Bitwarden's,
+# then a key file in ~/.ssh, then offers to make a key.
 cmd_key() {
     [ $# -eq 1 ] || die "usage: $PROG key <host>"
-    local host=$1
+    local host=$1 agent label keys missing n keyfile=""
+    agent=$(agent_keys)
+    label=$(agent_label)
+
     echo "Testing the login with your SSH key..."
     if key_login_works "$host"; then
         echo "Key login to $host works."
-        return 0
-    fi
-    echo "Key login to $host does not work yet."
-
-    local key
-    if ! key=$(find_key "$host"); then
-        confirm "You have no SSH key. Make one now?" || { echo "No key made. Run '$PROG key $host' later."; return 1; }
-        key="$HOME/.ssh/id_ed25519"
-        mkdir -p "$HOME/.ssh"
-        chmod 700 "$HOME/.ssh"
-        echo "Making $key. You may set a passphrase to protect it."
-        ssh-keygen -t ed25519 -f "$key" < /dev/tty || die "ssh-keygen failed."
-    fi
-
-    command -v ssh-copy-id >/dev/null 2>&1 || die "ssh-copy-id is not installed. Add $key.pub to the server's ~/.ssh/authorized_keys yourself."
-    confirm "Copy $key.pub to $host? The server asks for its password once." || { echo "Key not copied. Run '$PROG key $host' later."; return 1; }
-    ssh-copy-id -i "$key.pub" "$host" < /dev/tty || die "ssh-copy-id failed."
-
-    if key_login_works "$host"; then
-        echo "Key login to $host works."
+        [ -n "$agent" ] || return 0
+        missing=$(missing_on_server "$host" "$agent") || return 0
+        if [ -z "$missing" ]; then
+            echo "$host already has the keys from $label."
+            return 0
+        fi
+        n=$(grep -c . <<< "$missing")
+        echo "$host does not have $n key(s) from $label:"
+        awk '{ print "  " $1 " " ($3 != "" ? $3 : "(no name)") }' <<< "$missing"
+        confirm "Add them, as spare keys?" || { echo "Nothing added."; return 0; }
+        install_keys "$host" "$missing" || die "could not add the keys."
+        keys=$missing
     else
-        die "key login to $host still fails. Check that the server allows key login."
+        echo "Key login to $host does not work yet."
+        if [ -n "$agent" ]; then
+            n=$(grep -c . <<< "$agent")
+            echo "Keys in $label ($n):"
+            awk '{ print "  " $1 " " ($3 != "" ? $3 : "(no name)") }' <<< "$agent"
+            confirm "Add them to $host? The server asks for its password once." \
+                || { echo "Nothing added. Run '$PROG key $host' later."; return 1; }
+            keys=$agent
+        else
+            local key
+            if ! key=$(find_key "$host"); then
+                echo "Tip: to keep your key in a password manager, turn on its SSH agent first."
+                confirm "You have no SSH key. Make one now?" || { echo "No key made. Run '$PROG key $host' later."; return 1; }
+                key="$HOME/.ssh/id_ed25519"
+                mkdir -p "$HOME/.ssh"
+                chmod 700 "$HOME/.ssh"
+                echo "Making $key. You may set a passphrase to protect it."
+                ssh-keygen -t ed25519 -f "$key" < /dev/tty || die "ssh-keygen failed."
+            fi
+            confirm "Add $key.pub to $host? The server asks for its password once." \
+                || { echo "Nothing added. Run '$PROG key $host' later."; return 1; }
+            keys=$(cat "$key.pub")
+            keyfile=$key
+        fi
+        install_keys "$host" "$keys" || die "could not add the key. Check the password, and that the server allows password login."
     fi
+
+    # Prove each new key logs in on its own.
+    local k bad=0
+    while IFS= read -r k; do
+        [ -n "$k" ] || continue
+        if key_works "$host" "$k" "$keyfile"; then
+            echo "Checked: $(awk '{ print ($3 != "" ? $3 : $1) }' <<< "$k") logs in to $host."
+        else
+            echo "Warning: $(awk '{ print ($3 != "" ? $3 : $1) }' <<< "$k") does not log in to $host." >&2
+            bad=1
+        fi
+    done <<< "$keys"
+    return $bad
 }
 
 # --- Delete -----------------------------------------------------------------

@@ -49,7 +49,7 @@ compdef th=ssh tunnelhost=ssh
    th add web1 root@203.0.113.10
    ```
 
-   If key login does not work yet, `th` offers to make an SSH key and copy it to the server. The server asks for its password once.
+   If key login does not work yet, `th` offers to add your key to the server. The server asks for its password once. `th` uses the keys in your SSH agent first, such as Bitwarden's or 1Password's. If the agent has none, it uses your key in `~/.ssh`. If you have no key at all, it offers to make one.
 
 2. Save a tunnel to the server's port 80:
 
@@ -70,6 +70,35 @@ compdef th=ssh tunnelhost=ssh
 To set up several servers at once, run `th web web1 web2 web3`.
 
 If the server is already in `~/.ssh/config`, skip step 1.
+
+## How to add a spare key from a password manager
+
+A key in a password manager is a backup: if you lose your computer, the key is still in your vault.
+
+1. Turn on the password manager's SSH agent. In Bitwarden, open Settings, then turn on "Enable SSH agent".
+2. Create an SSH key in the vault.
+3. Point ssh at the agent. For Bitwarden, add this line to `~/.zshrc`:
+
+   ```
+   export SSH_AUTH_SOCK="$HOME/.bitwarden-ssh-agent.sock"
+   ```
+
+4. Add the key to the server:
+
+   ```
+   th key web1
+   ```
+
+   ```
+   Key login to web1 works.
+   web1 does not have 1 key(s) from Bitwarden:
+     ssh-ed25519 my-vault-key
+   Add them, as spare keys? [y/N] y
+   Added 1 key(s) to ~/.ssh/authorized_keys on web1.
+   Checked: my-vault-key logs in to web1.
+   ```
+
+`th key` logs in with the new key alone, to check that it works. If you run it again, it adds nothing.
 
 ## How to open and close a tunnel
 

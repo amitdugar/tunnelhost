@@ -2,6 +2,12 @@
 
 The version is in `bin/tunnelhost` and in `th --version`. Numbers follow [semantic versioning](https://semver.org).
 
+## 0.5.0 (2026-12-09)
+
+- `th key` uses the keys in your SSH agent, such as Bitwarden's or 1Password's. If key login already works, it offers to add the agent's keys to the server as spare keys, without a password.
+- `th key` checks that each new key logs in on its own.
+- `th key` installs keys itself, skipping keys the server already has. It no longer needs `ssh-copy-id`.
+
 ## 0.4.1 (2026-12-09)
 
 - The page for a closed tunnel has a Copy button for the command.
