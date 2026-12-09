@@ -1,0 +1,145 @@
+# tunnelhost
+
+Reach a server's private web pages, such as phpMyAdmin or an admin panel, as `https://<server>/` on your own computer. The pages stay closed to the internet. You reach them through an SSH tunnel, and the address works only while the tunnel is open.
+
+```
+th web1-tunnel
+```
+
+Then go to `https://web1/` or `https://web1/phpmyadmin/`.
+
+`th` is the short name for `tunnelhost`. Both names run the same command. Runs on macOS and Linux.
+
+## Requirements
+
+| Need | macOS | Debian, Ubuntu | Fedora, RHEL |
+|---|---|---|---|
+| Tunnels | OpenSSH (built in) | `openssh-client` | `openssh-clients` |
+| `https://<server>/` addresses | Homebrew `httpd`, `mkcert` | `apache2`, `mkcert`, `libnss3-tools` | `httpd`, `mod_ssl`, `mkcert`, `nss-tools` |
+
+For `https://<server>/` addresses, Apache must load `mod_proxy`, `mod_proxy_http` and `mod_ssl`, and listen on ports 80 and 443.
+
+- On macOS, uncomment the three `LoadModule` lines in `$(brew --prefix)/etc/httpd/httpd.conf`. Make Apache include `extra/vhosts.d/*.conf`.
+- On Debian and Ubuntu, run `sudo a2enmod proxy proxy_http ssl`.
+- On Fedora, `mod_ssl` adds the SSL module. The proxy modules load by default.
+
+Run `mkcert -install` once, so your browsers trust the certificates.
+
+## How to install
+
+```
+git clone https://github.com/amitdugar/tunnelhost.git
+cd tunnelhost
+./install.sh
+```
+
+`install.sh` links `tunnelhost` and `th` into `~/.local/bin`, or `~/bin` if only that folder is on your `PATH`. To install into another folder, pass it: `./install.sh /usr/local/bin`.
+
+To complete server names after `th` in zsh, add this line to `~/.zshrc`:
+
+```
+compdef th=ssh tunnelhost=ssh
+```
+
+## How to add a server
+
+1. Add the server and set up key login:
+
+   ```
+   th add web1 root@203.0.113.10
+   ```
+
+   If key login does not work yet, `th` offers to make an SSH key and copy it to the server. The server asks for its password once.
+
+2. Save a tunnel to the server's port 80:
+
+   ```
+   th save web1
+   ```
+
+   This saves `web1-tunnel` on the first free local port from 8080.
+
+3. Give the tunnel a web address:
+
+   ```
+   th web web1
+   ```
+
+   This step asks for your password, to change `/etc/hosts`.
+
+To set up several servers at once, run `th web web1 web2 web3`.
+
+If the server is already in `~/.ssh/config`, skip step 1.
+
+## How to open a tunnel
+
+```
+th web1-tunnel
+```
+
+```
+Tunnel: web1-tunnel (127.0.0.1:8080 -> 80)
+Open:   https://web1/
+Press Ctrl-C to close.
+```
+
+To open the address in your browser too, run `th -o web1-tunnel`.
+
+A saved tunnel is a normal `~/.ssh/config` entry, so `ssh -N web1-tunnel` opens it too.
+
+## How to open a one-off tunnel
+
+```
+th web1                 # http://localhost:8080 reaches web1's port 80
+th web1 9000            # http://localhost:9000 reaches web1's port 80
+th web1 3307 3306       # MySQL on 127.0.0.1:3307 reaches web1's port 3306
+```
+
+If the local port is busy, `th` uses the next free one.
+
+## How to check your setup
+
+```
+th list
+```
+
+```
+NAME             ADDRESS               TUNNEL                               WEB
+web1             root@203.0.113.10
+web1-tunnel      root@203.0.113.10     127.0.0.1:8080 -> localhost:80       https://web1/
+```
+
+When the tunnel is closed, `https://web1/` shows "The tunnel to web1 is not open."
+
+## How to remove a server
+
+```
+th delete web1
+```
+
+This deletes `web1`, `web1-tunnel` and the `https://web1/` address. To delete only the tunnel, run `th delete web1-tunnel`. To remove only the address, run `th unweb web1`.
+
+## How to update
+
+```
+th update
+th --version
+```
+
+## Settings
+
+| Variable | Default | Description |
+|---|---|---|
+| `TUNNELHOST_VHOSTS_DIR` | macOS: `$(brew --prefix)/etc/httpd/extra/vhosts.d`. Debian: `/etc/apache2/sites-available`. Fedora: `/etc/httpd/conf.d` | Folder for the Apache sites |
+| `TUNNELHOST_CERTS_DIR` | macOS: `$(brew --prefix)/etc/httpd/certs`. Linux: `~/.local/share/tunnelhost/certs` | Folder for the certificates |
+| `TUNNELHOST_HOSTS_FILE` | `/etc/hosts` | File that maps the server names to 127.0.0.1 |
+
+## More
+
+- [How it works](docs/how-it-works.md), including the security rules
+- [Changes](CHANGELOG.md)
+- `th --help` lists every command
+
+## License
+
+MIT. See [LICENSE](LICENSE).

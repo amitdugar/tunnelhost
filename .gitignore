@@ -1,0 +1,13 @@
+# Keys and certificates: never commit them.
+*.pem
+*.key
+*.crt
+*-key.pem
+
+# Personal settings and backups
+.env
+*.bak
+*.bak-*
+config
+*.local
+.DS_Store
