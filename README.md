@@ -86,7 +86,7 @@ The tunnel runs in the background, so the terminal stays free. To open the addre
 
 To close it, run `th down web1`. To close every open tunnel, run `th down`.
 
-If you open `https://web1/` while the tunnel is closed, the page shows the command to open it. The page reloads every 3 seconds and shows the site as soon as the tunnel is open.
+If you open `https://web1/` while the tunnel is closed, the page shows the command to open it, with a Copy button. The page checks every 3 seconds and shows the site as soon as the tunnel is open.
 
 To keep a tunnel in the terminal instead, run `th web1`. Press Ctrl-C to close it.
 

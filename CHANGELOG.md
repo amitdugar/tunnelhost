@@ -2,6 +2,13 @@
 
 The version is in `bin/tunnelhost` and in `th --version`. Numbers follow [semantic versioning](https://semver.org).
 
+## 0.4.1 (2026-12-09)
+
+- The page for a closed tunnel has a Copy button for the command.
+- The page checks the tunnel in the background instead of reloading itself, so a text selection stays put. Without JavaScript, it still reloads every 3 seconds.
+
+To get the new page, run `th web web1` again.
+
 ## 0.4.0 (2026-12-09)
 
 - `th up web1` opens a saved tunnel in the background. `th down web1` closes it. `th down` closes every open saved tunnel. `th up` with no name lists the saved tunnels to pick from.
