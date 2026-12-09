@@ -4,15 +4,15 @@
 
 | Part | Example | Role |
 |---|---|---|
-| Saved tunnel | `Host web1-tunnel` in `~/.ssh/config`, with `LocalForward 127.0.0.1:8080 localhost:80` | Carries traffic from your port 8080 to the server's port 80 |
+| Saved tunnel | `Host web1-tunnel` in `~/.ssh/config`, with `LocalForward 127.0.0.1:28080 localhost:80` | Carries traffic from your port 28080 to the server's port 80 |
 | Hosts entry | `127.0.0.1 web1  # tunnelhost` in `/etc/hosts` | Sends the browser to your own computer for `web1` |
-| Apache site | `tunnelhost-web1.conf` | Passes `https://web1/` to `127.0.0.1:8080` |
+| Apache site | `tunnelhost-web1.conf` | Passes `https://web1/` to `127.0.0.1:28080` |
 | Certificate | `tunnelhost-web1.pem`, made by mkcert | Lets the browser trust `https://web1/` |
 | The server | Its own web server on port 80 | Receives the request as if it came from the server itself |
 
 The server sees each request coming from `localhost`. Pages that the server limits to itself, such as phpMyAdmin with `Require local`, open through the tunnel and stay closed to everyone else.
 
-When the tunnel is closed, nothing listens on port 8080. Apache then answers with "The tunnel to web1 is not open", so the address works only while the tunnel is open.
+When the tunnel is closed, nothing listens on port 28080. Apache then answers with "The tunnel to web1 is not open", so the address works only while the tunnel is open.
 
 Each saved tunnel uses its own local port. Several tunnels can be open at once.
 

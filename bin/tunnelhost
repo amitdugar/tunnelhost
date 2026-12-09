@@ -7,9 +7,12 @@
 
 set -euo pipefail
 
-VERSION="0.1.0"
+VERSION="0.2.0"
 PROG=$(basename "$0")
 CONFIG="$HOME/.ssh/config"
+# Local ports start here: clear of common dev ports (3000, 5173, 8000, 8080,
+# 8888, 9000) and below the ports systems pick for outgoing connections.
+PORT_START="${TUNNELHOST_PORT_START:-28080}"
 HOSTS_FILE="${TUNNELHOST_HOSTS_FILE:-/etc/hosts}"
 
 # The clone this script runs from, following the install links.
@@ -37,7 +40,7 @@ Set up a server
   $PROG save <host> [local-port] [remote-port]
       Save a tunnel as "Host <host>-tunnel" in ~/.ssh/config. The remote
       port defaults to 80. The local port defaults to the first one from
-      8080 that no saved tunnel uses.
+      $PORT_START that is free and that no saved tunnel uses.
   $PROG web <host>...
       Make https://<host>/ reach the saved tunnel <host>-tunnel. Adds a
       certificate (mkcert), an Apache site and a line in /etc/hosts.
@@ -46,7 +49,7 @@ Open a tunnel
   $PROG <host>-tunnel
       Open a saved tunnel. Press Ctrl-C to close it.
   $PROG <host> [local-port] [remote-port]
-      Open a one-off tunnel from localhost:<local-port> (default 8080) to
+      Open a one-off tunnel from localhost:<local-port> (default $PORT_START) to
       the server's <remote-port> (default 80). If the local port is busy,
       the next free one is used.
   $PROG -o ...
@@ -68,7 +71,7 @@ Manage
 
 Examples
   $PROG add web1 root@203.0.113.10
-  $PROG save web1              # saves web1-tunnel on port 8080
+  $PROG save web1              # saves web1-tunnel on port $PORT_START
   $PROG web web1               # https://web1/ works while the tunnel is open
   $PROG web1-tunnel            # opens the tunnel
   $PROG web1 3307 3306         # one-off MySQL tunnel on 127.0.0.1:3307
@@ -457,11 +460,12 @@ cmd_save() {
     local used
     used=$(saved_ports)
     if [ -z "$lport" ]; then
-        lport=8080
-        while grep -qx "$lport" <<< "$used"; do lport=$((lport + 1)); done
+        lport=$PORT_START
+        while grep -qx "$lport" <<< "$used" || port_busy "$lport"; do lport=$((lport + 1)); done
     else
         check_port "$lport"
         grep -qx "$lport" <<< "$used" && die "another saved tunnel already uses local port $lport."
+        port_busy "$lport" && echo "Note: something is listening on port $lport now. The tunnel cannot open while it does."
     fi
 
     local addr user port
@@ -677,7 +681,7 @@ cmd_open() {
         open_saved "$host"
     fi
 
-    local lport=${2:-8080} rport=${3:-80}
+    local lport=${2:-$PORT_START} rport=${3:-80}
     check_port "$lport"
     check_port "$rport"
 
@@ -737,6 +741,7 @@ cmd_update() {
     fi
 }
 
+check_port "$PORT_START"
 open_browser=0
 case "${1:-}" in
     ""|-h|--help|help) usage; exit 0 ;;

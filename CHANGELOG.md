@@ -2,6 +2,13 @@
 
 The version is in `bin/tunnelhost` and in `th --version`. Numbers follow [semantic versioning](https://semver.org).
 
+## 0.2.0 (2026-12-09)
+
+- Start local ports at 28080 instead of 8080, so tunnels do not clash with local dev servers. Set `TUNNELHOST_PORT_START` to change it.
+- `th save` skips ports that another program is listening on.
+
+To move a tunnel saved by 0.1.0, delete it and save it again: `th delete -y web1-tunnel && th save web1 && th web web1`.
+
 ## 0.1.0 (2026-12-09)
 
 First release.

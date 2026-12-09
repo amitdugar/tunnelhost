@@ -57,7 +57,7 @@ compdef th=ssh tunnelhost=ssh
    th save web1
    ```
 
-   This saves `web1-tunnel` on the first free local port from 8080.
+   This saves `web1-tunnel` on the first free local port from 28080.
 
 3. Give the tunnel a web address:
 
@@ -78,7 +78,7 @@ th web1-tunnel
 ```
 
 ```
-Tunnel: web1-tunnel (127.0.0.1:8080 -> 80)
+Tunnel: web1-tunnel (127.0.0.1:28080 -> 80)
 Open:   https://web1/
 Press Ctrl-C to close.
 ```
@@ -90,7 +90,7 @@ A saved tunnel is a normal `~/.ssh/config` entry, so `ssh -N web1-tunnel` opens 
 ## How to open a one-off tunnel
 
 ```
-th web1                 # http://localhost:8080 reaches web1's port 80
+th web1                 # http://localhost:28080 reaches web1's port 80
 th web1 9000            # http://localhost:9000 reaches web1's port 80
 th web1 3307 3306       # MySQL on 127.0.0.1:3307 reaches web1's port 3306
 ```
@@ -106,7 +106,7 @@ th list
 ```
 NAME             ADDRESS               TUNNEL                               WEB
 web1             root@203.0.113.10
-web1-tunnel      root@203.0.113.10     127.0.0.1:8080 -> localhost:80       https://web1/
+web1-tunnel      root@203.0.113.10     127.0.0.1:28080 -> localhost:80       https://web1/
 ```
 
 When the tunnel is closed, `https://web1/` shows "The tunnel to web1 is not open."
@@ -132,6 +132,7 @@ th --version
 |---|---|---|
 | `TUNNELHOST_VHOSTS_DIR` | macOS: `$(brew --prefix)/etc/httpd/extra/vhosts.d`. Debian: `/etc/apache2/sites-available`. Fedora: `/etc/httpd/conf.d` | Folder for the Apache sites |
 | `TUNNELHOST_CERTS_DIR` | macOS: `$(brew --prefix)/etc/httpd/certs`. Linux: `~/.local/share/tunnelhost/certs` | Folder for the certificates |
+| `TUNNELHOST_PORT_START` | `28080` | First local port for saved and one-off tunnels |
 | `TUNNELHOST_HOSTS_FILE` | `/etc/hosts` | File that maps the server names to 127.0.0.1 |
 
 ## More
