@@ -3,7 +3,7 @@
 Reach a server's private web pages, such as phpMyAdmin or an admin panel, as `https://<server>/` on your own computer. The pages stay closed to the internet. You reach them through an SSH tunnel, and the address works only while the tunnel is open.
 
 ```
-th web1-tunnel
+th web1
 ```
 
 Then go to `https://web1/` or `https://web1/phpmyadmin/`.
@@ -74,7 +74,7 @@ If the server is already in `~/.ssh/config`, skip step 1.
 ## How to open a tunnel
 
 ```
-th web1-tunnel
+th web1
 ```
 
 ```
@@ -83,19 +83,29 @@ Open:   https://web1/
 Press Ctrl-C to close.
 ```
 
-To open the address in your browser too, run `th -o web1-tunnel`.
+`th web1` opens the saved tunnel `web1-tunnel`. To open the address in your browser too, run `th -o web1`.
+
+If you do not remember the name, run `th open`. It lists the saved tunnels and asks which one to open:
+
+```
+Saved tunnels:
+   1  web1-tunnel          https://web1/
+   2  db1-tunnel           127.0.0.1:28090 -> port 3306
+Open which one? [1-2]
+```
+
+`th` with no arguments also lists the saved tunnels, after the help. It marks the open ones.
 
 A saved tunnel is a normal `~/.ssh/config` entry, so `ssh -N web1-tunnel` opens it too.
 
 ## How to open a one-off tunnel
 
 ```
-th web1                 # http://localhost:28080 reaches web1's port 80
 th web1 9000            # http://localhost:9000 reaches web1's port 80
 th web1 3307 3306       # MySQL on 127.0.0.1:3307 reaches web1's port 3306
 ```
 
-If the local port is busy, `th` uses the next free one.
+If the local port is busy, `th` uses the next free one. If `web1` has no saved tunnel, `th web1` opens a one-off tunnel from port 28080.
 
 ## How to check your setup
 

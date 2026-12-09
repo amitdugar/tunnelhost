@@ -2,6 +2,15 @@
 
 The version is in `bin/tunnelhost` and in `th --version`. Numbers follow [semantic versioning](https://semver.org).
 
+## 0.3.0 (2026-12-09)
+
+- `th web1` opens the saved tunnel `web1-tunnel`. To open a one-off tunnel instead, give a port: `th web1 9000`.
+- `th open` lists the saved tunnels and opens the one you pick.
+- `th` with no arguments lists the saved tunnels after the help, and marks the open ones.
+- Messages and the "tunnel is not open" page show the short form, `th web1`.
+
+Sites made by 0.2.0 still show `th web1-tunnel` on that page. To update one, run `th web web1` again.
+
 ## 0.2.0 (2026-12-09)
 
 - Start local ports at 28080 instead of 8080, so tunnels do not clash with local dev servers. Set `TUNNELHOST_PORT_START` to change it.

@@ -7,7 +7,7 @@
 
 set -euo pipefail
 
-VERSION="0.2.0"
+VERSION="0.3.0"
 PROG=$(basename "$0")
 CONFIG="$HOME/.ssh/config"
 # Local ports start here: clear of common dev ports (3000, 5173, 8000, 8080,
@@ -46,12 +46,15 @@ Set up a server
       certificate (mkcert), an Apache site and a line in /etc/hosts.
 
 Open a tunnel
-  $PROG <host>-tunnel
-      Open a saved tunnel. Press Ctrl-C to close it.
-  $PROG <host> [local-port] [remote-port]
-      Open a one-off tunnel from localhost:<local-port> (default $PORT_START) to
-      the server's <remote-port> (default 80). If the local port is busy,
-      the next free one is used.
+  $PROG <host>
+      Open the saved tunnel <host>-tunnel. Press Ctrl-C to close it.
+  $PROG open
+      List the saved tunnels, then open the one you pick.
+  $PROG <host> <local-port> [remote-port]
+      Open a one-off tunnel from localhost:<local-port> to the server's
+      <remote-port> (default 80). If the local port is busy, the next free
+      one is used. Without a saved tunnel, "$PROG <host>" opens a one-off
+      tunnel from port $PORT_START.
   $PROG -o ...
       Open the tunnel, then open its address in the browser.
 
@@ -73,7 +76,7 @@ Examples
   $PROG add web1 root@203.0.113.10
   $PROG save web1              # saves web1-tunnel on port $PORT_START
   $PROG web web1               # https://web1/ works while the tunnel is open
-  $PROG web1-tunnel            # opens the tunnel
+  $PROG web1                   # opens web1-tunnel
   $PROG web1 3307 3306         # one-off MySQL tunnel on 127.0.0.1:3307
 
 Every change to ~/.ssh/config is backed up first, to
@@ -265,7 +268,7 @@ site_text() {
     <Location />
         Require ip 127.0.0.1 ::1
     </Location>
-    ErrorDocument 503 "The tunnel to $name is not open. Run: th $name-tunnel"
+    ErrorDocument 503 "The tunnel to $name is not open. Run: th $name"
 </VirtualHost>
 EOF
 }
@@ -353,7 +356,7 @@ cmd_web() {
     fi
 
     echo
-    echo "Done. Open the tunnel with: $PROG $tunnel"
+    echo "Done. Open the tunnel with: $PROG $name"
     echo "Then go to https://$name/"
 }
 
@@ -484,7 +487,7 @@ cmd_save() {
         tolower($1) == "match" { inside = 0 }
         inside && tolower($1) == "identityfile" { print $2; exit }' "$CONFIG" 2>/dev/null || true)
 
-    local block="# Saved by tunnelhost. Open it with: $PROG $name
+    local block="# Saved by tunnelhost. Open it with: $PROG $host
 Host $name
 	HostName $addr
 	User $user"
@@ -502,7 +505,7 @@ Host $name
     echo
     echo "$block"
     echo
-    echo "Open it with: $PROG $name   (or: ssh -N $name)"
+    echo "Open it with: $PROG $host   (or: ssh -N $name)"
     if [ "$rport" = 80 ] || [ "$rport" = 8080 ]; then
         echo "For https://$host/, run: $PROG web $host"
     fi
@@ -676,9 +679,15 @@ cmd_open() {
     [ $# -ge 1 ] && [ $# -le 3 ] || { usage >&2; exit 2; }
     local host=$1
 
-    # A saved tunnel already has its ports.
-    if [ $# -eq 1 ] && grep -q '^localforward ' < <(ssh -G "$host" 2>/dev/null); then
-        open_saved "$host"
+    # A saved tunnel already has its ports. "th web1" opens web1-tunnel.
+    if [ $# -eq 1 ]; then
+        if [[ $host != *-tunnel ]] && host_defined "$host-tunnel"; then
+            echo "Opening the saved tunnel $host-tunnel. For a one-off tunnel, give a port: $PROG $host $PORT_START"
+            open_saved "$host-tunnel"
+        fi
+        if grep -q '^localforward ' < <(ssh -G "$host" 2>/dev/null); then
+            open_saved "$host"
+        fi
     fi
 
     local lport=${2:-$PORT_START} rport=${3:-80}
@@ -709,6 +718,55 @@ cmd_open() {
         -o ServerAliveInterval=30 \
         -o ServerAliveCountMax=3 \
         "$host"
+}
+
+# --- Finding saved tunnels --------------------------------------------------
+
+# Names of saved tunnels: config entries with a LocalForward.
+saved_tunnels() {
+    [ -f "$CONFIG" ] || return 0
+    awk '
+        { sub(/^[ \t]+/, "") }
+        tolower($1) == "host" { name = (NF == 2 && $2 !~ /[*?]/) ? $2 : ""; shown = 0; next }
+        tolower($1) == "match" { name = ""; next }
+        tolower($1) == "localforward" && name != "" && !shown { print name; shown = 1 }' "$CONFIG"
+}
+
+# One line per saved tunnel. With "numbered", each line starts with a number.
+show_tunnels() {
+    local i=0 t lport rport where state
+    while read -r t; do
+        i=$((i + 1))
+        read -r lport rport < <(saved_forward "$t") || true
+        if [ "$rport" = 80 ] || [ "$rport" = 8080 ]; then
+            where=$(web_url "$t" "$lport")
+        else
+            where="127.0.0.1:$lport -> port $rport"
+        fi
+        state=""
+        [[ ${lport:-} =~ ^[0-9]+$ ]] && port_busy "$lport" && state="open"
+        if [ "${1:-}" = numbered ]; then
+            printf '  %2d  %-20s %-36s %s\n' "$i" "$t" "$where" "$state"
+        else
+            printf '  %-20s %-36s %s\n' "$t" "$where" "$state"
+        fi
+    done < <(saved_tunnels)
+}
+
+# Show the saved tunnels as a numbered list, then open the one picked.
+cmd_pick() {
+    local names=() n
+    while read -r n; do names+=("$n"); done < <(saved_tunnels)
+    [ ${#names[@]} -gt 0 ] || die "there are no saved tunnels. Save one with: $PROG save <host>"
+    echo "Saved tunnels:"
+    show_tunnels numbered
+    { : < /dev/tty; } 2>/dev/null || die "no terminal to ask on. Run: $PROG <name>"
+    local choice
+    read -r -p "Open which one? [1-${#names[@]}] " choice < /dev/tty || exit 1
+    if ! [[ $choice =~ ^[0-9]+$ ]] || [ "$choice" -lt 1 ] || [ "$choice" -gt ${#names[@]} ]; then
+        die "'$choice' is not on the list."
+    fi
+    open_saved "${names[$((choice - 1))]}"
 }
 
 # --- Version and update -----------------------------------------------------
@@ -744,7 +802,18 @@ cmd_update() {
 check_port "$PORT_START"
 open_browser=0
 case "${1:-}" in
-    ""|-h|--help|help) usage; exit 0 ;;
+    "")
+        usage
+        if [ -n "$(saved_tunnels)" ]; then
+            echo
+            echo "Your saved tunnels"
+            show_tunnels
+            echo
+            echo "Open one with: $PROG <host>, or pick from a list: $PROG open"
+        fi
+        exit 0 ;;
+    -h|--help|help) usage; exit 0 ;;
+    open) shift; if [ $# -eq 0 ]; then cmd_pick; fi ;;
     -v|--version|version) cmd_version; exit 0 ;;
     update) shift; cmd_update; exit ;;
     list) shift; cmd_list "$@"; exit ;;
