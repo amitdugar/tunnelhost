@@ -2,6 +2,13 @@
 
 The version is in `bin/tunnelhost` and in `th --version`. Numbers follow [semantic versioning](https://semver.org).
 
+## 0.3.1 (2026-12-09)
+
+- Sites pass the browser's address to the server, with `ProxyPreserveHost` and `X-Forwarded-Proto: https`. phpMyAdmin no longer warns about a mismatch between HTTPS on the server and the client.
+- Apache now also needs `mod_headers`.
+
+To update a site made by an earlier version, run `th web web1` again.
+
 ## 0.3.0 (2026-12-09)
 
 - `th web1` opens the saved tunnel `web1-tunnel`. To open a one-off tunnel instead, give a port: `th web1 9000`.

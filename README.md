@@ -17,10 +17,10 @@ Then go to `https://web1/` or `https://web1/phpmyadmin/`.
 | Tunnels | OpenSSH (built in) | `openssh-client` | `openssh-clients` |
 | `https://<server>/` addresses | Homebrew `httpd`, `mkcert` | `apache2`, `mkcert`, `libnss3-tools` | `httpd`, `mod_ssl`, `mkcert`, `nss-tools` |
 
-For `https://<server>/` addresses, Apache must load `mod_proxy`, `mod_proxy_http` and `mod_ssl`, and listen on ports 80 and 443.
+For `https://<server>/` addresses, Apache must load `mod_proxy`, `mod_proxy_http`, `mod_ssl` and `mod_headers`, and listen on ports 80 and 443.
 
-- On macOS, uncomment the three `LoadModule` lines in `$(brew --prefix)/etc/httpd/httpd.conf`. Make Apache include `extra/vhosts.d/*.conf`.
-- On Debian and Ubuntu, run `sudo a2enmod proxy proxy_http ssl`.
+- On macOS, uncomment the four `LoadModule` lines in `$(brew --prefix)/etc/httpd/httpd.conf`. Make Apache include `extra/vhosts.d/*.conf`.
+- On Debian and Ubuntu, run `sudo a2enmod proxy proxy_http ssl headers`.
 - On Fedora, `mod_ssl` adds the SSL module. The proxy modules load by default.
 
 Run `mkcert -install` once, so your browsers trust the certificates.

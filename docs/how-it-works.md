@@ -12,6 +12,8 @@
 
 The server sees each request coming from `localhost`. Pages that the server limits to itself, such as phpMyAdmin with `Require local`, open through the tunnel and stay closed to everyone else.
 
+The site sends the browser's address to the server: the `Host` header stays `web1`, and `X-Forwarded-Proto` says `https`. Apps that check for HTTPS, such as phpMyAdmin, then see the connection as secure and build `https://web1/` links.
+
 When the tunnel is closed, nothing listens on port 28080. Apache then answers with "The tunnel to web1 is not open", so the address works only while the tunnel is open.
 
 Each saved tunnel uses its own local port. Several tunnels can be open at once.

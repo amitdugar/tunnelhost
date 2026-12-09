@@ -7,7 +7,7 @@
 
 set -euo pipefail
 
-VERSION="0.3.0"
+VERSION="0.3.1"
 PROG=$(basename "$0")
 CONFIG="$HOME/.ssh/config"
 # Local ports start here: clear of common dev ports (3000, 5173, 8000, 8080,
@@ -263,6 +263,11 @@ site_text() {
     SSLEngine on
     SSLCertificateFile    "$cert"
     SSLCertificateKeyFile "$key"
+    # Tell the server the browser's real address. Apps such as phpMyAdmin
+    # then build https://$name/ links and do not warn about plain HTTP.
+    ProxyPreserveHost On
+    RequestHeader set X-Forwarded-Proto "https"
+    RequestHeader set X-Forwarded-Port "443"
     ProxyPass        / http://127.0.0.1:$lport/ retry=0
     ProxyPassReverse / http://127.0.0.1:$lport/
     <Location />
@@ -304,10 +309,10 @@ cmd_web() {
 
     local mods
     mods=$(web_root "$WEB_CTL" -M 2>/dev/null || true)
-    for m in proxy_module proxy_http_module ssl_module; do
+    for m in proxy_module proxy_http_module ssl_module headers_module; do
         if ! grep -q " $m " <<< "$mods"; then
             case $WEB_KIND in
-                debian) die "Apache does not load $m. Run: sudo a2enmod proxy proxy_http ssl && sudo systemctl restart apache2" ;;
+                debian) die "Apache does not load $m. Run: sudo a2enmod proxy proxy_http ssl headers && sudo systemctl restart apache2" ;;
                 redhat)
                     [ $m = ssl_module ] && die "Apache does not load $m. Run: sudo dnf install mod_ssl && sudo systemctl restart httpd"
                     die "Apache does not load $m. Load it in /etc/httpd/conf.modules.d." ;;
