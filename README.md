@@ -3,7 +3,7 @@
 Reach a server's private web pages, such as phpMyAdmin or an admin panel, as `https://<server>/` on your own computer. The pages stay closed to the internet. You reach them through an SSH tunnel, and the address works only while the tunnel is open.
 
 ```
-th web1
+th up web1
 ```
 
 Then go to `https://web1/` or `https://web1/phpmyadmin/`.
@@ -71,21 +71,26 @@ To set up several servers at once, run `th web web1 web2 web3`.
 
 If the server is already in `~/.ssh/config`, skip step 1.
 
-## How to open a tunnel
+## How to open and close a tunnel
 
 ```
-th web1
+th up web1
 ```
 
 ```
-Tunnel: web1-tunnel (127.0.0.1:28080 -> 80)
-Open:   https://web1/
-Press Ctrl-C to close.
+Opened web1-tunnel: https://web1/
+Close with: th down web1
 ```
 
-`th web1` opens the saved tunnel `web1-tunnel`. To open the address in your browser too, run `th -o web1`.
+The tunnel runs in the background, so the terminal stays free. To open the address in your browser too, run `th up -o web1`.
 
-If you do not remember the name, run `th open`. It lists the saved tunnels and asks which one to open:
+To close it, run `th down web1`. To close every open tunnel, run `th down`.
+
+If you open `https://web1/` while the tunnel is closed, the page shows the command to open it. The page reloads every 3 seconds and shows the site as soon as the tunnel is open.
+
+To keep a tunnel in the terminal instead, run `th web1`. Press Ctrl-C to close it.
+
+If you do not remember the name, run `th up` with no name. It lists the saved tunnels and asks which one to open:
 
 ```
 Saved tunnels:
@@ -119,7 +124,7 @@ web1             root@203.0.113.10
 web1-tunnel      root@203.0.113.10     127.0.0.1:28080 -> localhost:80       https://web1/
 ```
 
-When the tunnel is closed, `https://web1/` shows "The tunnel to web1 is not open."
+`th list` and `th` with no arguments show which tunnels are open.
 
 ## How to remove a server
 

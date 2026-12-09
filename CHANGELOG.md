@@ -2,6 +2,14 @@
 
 The version is in `bin/tunnelhost` and in `th --version`. Numbers follow [semantic versioning](https://semver.org).
 
+## 0.4.0 (2026-12-09)
+
+- `th up web1` opens a saved tunnel in the background. `th down web1` closes it. `th down` closes every open saved tunnel. `th up` with no name lists the saved tunnels to pick from.
+- When the tunnel is closed, `https://web1/` shows a page with the command that opens it. The page reloads every 3 seconds and shows the site once the tunnel is open.
+- Messages suggest `th up` instead of keeping a terminal busy.
+
+To get the new page for a site made by an earlier version, run `th web web1` again.
+
 ## 0.3.1 (2026-12-09)
 
 - Sites pass the browser's address to the server, with `ProxyPreserveHost` and `X-Forwarded-Proto: https`. phpMyAdmin no longer warns about a mismatch between HTTPS on the server and the client.

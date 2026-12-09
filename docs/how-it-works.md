@@ -14,7 +14,9 @@ The server sees each request coming from `localhost`. Pages that the server limi
 
 The site sends the browser's address to the server: the `Host` header stays `web1`, and `X-Forwarded-Proto` says `https`. Apps that check for HTTPS, such as phpMyAdmin, then see the connection as secure and build `https://web1/` links.
 
-When the tunnel is closed, nothing listens on port 28080. Apache then answers with "The tunnel to web1 is not open", so the address works only while the tunnel is open.
+When the tunnel is closed, nothing listens on port 28080. Apache then shows a page with the command that opens the tunnel, so the address works only while the tunnel is open. The page reloads every 3 seconds.
+
+`th up` starts `ssh -f -N`, which runs in the background. `th down` finds the `ssh` process that listens on the tunnel's local port, and stops it.
 
 Each saved tunnel uses its own local port. Several tunnels can be open at once.
 

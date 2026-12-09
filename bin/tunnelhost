@@ -7,7 +7,7 @@
 
 set -euo pipefail
 
-VERSION="0.3.1"
+VERSION="0.4.0"
 PROG=$(basename "$0")
 CONFIG="$HOME/.ssh/config"
 # Local ports start here: clear of common dev ports (3000, 5173, 8000, 8080,
@@ -45,11 +45,17 @@ Set up a server
       Make https://<host>/ reach the saved tunnel <host>-tunnel. Adds a
       certificate (mkcert), an Apache site and a line in /etc/hosts.
 
-Open a tunnel
+Open and close tunnels
+  $PROG up [-o] [<host>...]
+      Open saved tunnels in the background. Without a host, pick from a
+      list. With -o, also open the address in the browser.
+  $PROG down [<host>...]
+      Close tunnels. Without a host, close every open saved tunnel.
   $PROG <host>
-      Open the saved tunnel <host>-tunnel. Press Ctrl-C to close it.
+      Open the saved tunnel <host>-tunnel in this terminal. Press Ctrl-C
+      to close it.
   $PROG open
-      List the saved tunnels, then open the one you pick.
+      List the saved tunnels, then open the one you pick in this terminal.
   $PROG <host> <local-port> [remote-port]
       Open a one-off tunnel from localhost:<local-port> to the server's
       <remote-port> (default 80). If the local port is busy, the next free
@@ -76,7 +82,8 @@ Examples
   $PROG add web1 root@203.0.113.10
   $PROG save web1              # saves web1-tunnel on port $PORT_START
   $PROG web web1               # https://web1/ works while the tunnel is open
-  $PROG web1                   # opens web1-tunnel
+  $PROG up web1                # opens web1-tunnel in the background
+  $PROG down                   # closes every open tunnel
   $PROG web1 3307 3306         # one-off MySQL tunnel on 127.0.0.1:3307
 
 Every change to ~/.ssh/config is backed up first, to
@@ -273,7 +280,7 @@ site_text() {
     <Location />
         Require ip 127.0.0.1 ::1
     </Location>
-    ErrorDocument 503 "The tunnel to $name is not open. Run: th $name"
+    ErrorDocument 503 "<!doctype html><html lang='en'><head><meta name='viewport' content='width=device-width'><meta http-equiv='refresh' content='3'><title>$name: tunnel not open</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 1.5rem;color:#222}h1{font-size:1.4rem;margin:0 0 1rem}p{color:#555;margin:.5rem 0}small{color:#888}code{display:block;background:#f3f3f3;border:1px solid #ddd;border-radius:6px;padding:.75rem 1rem;margin:.5rem 0 1.25rem;font:1.1rem ui-monospace,Menlo,monospace;color:#111}@media(prefers-color-scheme:dark){body{background:#1b1b1b;color:#eee}p{color:#bbb}code{background:#2a2a2a;border-color:#444;color:#fff}}</style></head><body><h1>The tunnel to $name is not open</h1><p>To open it, run this in a terminal:</p><code>th up $name</code><p>This page reloads every 3 seconds and shows $name as soon as the tunnel is open.</p><small>https://$name/ reaches $name's port $rport through an SSH tunnel on 127.0.0.1:$lport. Close it with: th down $name</small></body></html>"
 </VirtualHost>
 EOF
 }
@@ -361,7 +368,7 @@ cmd_web() {
     fi
 
     echo
-    echo "Done. Open the tunnel with: $PROG $name"
+    echo "Done. Open the tunnel with: $PROG up $name"
     echo "Then go to https://$name/"
 }
 
@@ -492,7 +499,7 @@ cmd_save() {
         tolower($1) == "match" { inside = 0 }
         inside && tolower($1) == "identityfile" { print $2; exit }' "$CONFIG" 2>/dev/null || true)
 
-    local block="# Saved by tunnelhost. Open it with: $PROG $host
+    local block="# Saved by tunnelhost. Open it with: $PROG up $host
 Host $name
 	HostName $addr
 	User $user"
@@ -510,7 +517,7 @@ Host $name
     echo
     echo "$block"
     echo
-    echo "Open it with: $PROG $host   (or: ssh -N $name)"
+    echo "Open it with: $PROG up $host   (or: ssh -N $name)"
     if [ "$rport" = 80 ] || [ "$rport" = 8080 ]; then
         echo "For https://$host/, run: $PROG web $host"
     fi
@@ -676,7 +683,7 @@ open_saved() {
             echo "MySQL:  host 127.0.0.1, port $lport"
         fi
     fi
-    echo "Press Ctrl-C to close."
+    echo "Press Ctrl-C to close. To keep this terminal free, use: $PROG up ${host%-tunnel}"
     exec ssh -N -o ServerAliveInterval=30 -o ServerAliveCountMax=3 "$host"
 }
 
@@ -687,7 +694,7 @@ cmd_open() {
     # A saved tunnel already has its ports. "th web1" opens web1-tunnel.
     if [ $# -eq 1 ]; then
         if [[ $host != *-tunnel ]] && host_defined "$host-tunnel"; then
-            echo "Opening the saved tunnel $host-tunnel. For a one-off tunnel, give a port: $PROG $host $PORT_START"
+            echo "Opening the saved tunnel $host-tunnel."
             open_saved "$host-tunnel"
         fi
         if grep -q '^localforward ' < <(ssh -G "$host" 2>/dev/null); then
@@ -758,8 +765,10 @@ show_tunnels() {
     done < <(saved_tunnels)
 }
 
-# Show the saved tunnels as a numbered list, then open the one picked.
+# Show the saved tunnels as a numbered list, then open the one picked:
+# in the background for "up", in this terminal for "open".
 cmd_pick() {
+    local action=$1
     local names=() n
     while read -r n; do names+=("$n"); done < <(saved_tunnels)
     [ ${#names[@]} -gt 0 ] || die "there are no saved tunnels. Save one with: $PROG save <host>"
@@ -771,7 +780,84 @@ cmd_pick() {
     if ! [[ $choice =~ ^[0-9]+$ ]] || [ "$choice" -lt 1 ] || [ "$choice" -gt ${#names[@]} ]; then
         die "'$choice' is not on the list."
     fi
-    open_saved "${names[$((choice - 1))]}"
+    if [ "$action" = up ]; then
+        cmd_up "${names[$((choice - 1))]}"
+    else
+        open_saved "${names[$((choice - 1))]}"
+    fi
+}
+
+# --- Background tunnels -----------------------------------------------------
+
+# The saved tunnel for a name: "web1" and "web1-tunnel" both give web1-tunnel.
+resolve_tunnel() {
+    local t=$1
+    [[ $t == *-tunnel ]] || t="$t-tunnel"
+    if ! host_defined "$t"; then
+        local all
+        all=$(saved_tunnels | sed 's/-tunnel$//' | tr '\n' ' ')
+        echo "$PROG: there is no saved tunnel '$t'.${all:+ Saved: $all}" >&2
+        return 1
+    fi
+    echo "$t"
+}
+
+# The process ID of the ssh that listens on a local port, if any.
+tunnel_pid() {
+    local pid=""
+    if command -v lsof >/dev/null 2>&1; then
+        pid=$(lsof -a -nP -iTCP:"$1" -sTCP:LISTEN -c ssh -t 2>/dev/null | head -1)
+    else
+        pid=$(ss -Hltnp "sport = :$1" 2>/dev/null | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2)
+        if [ -n "$pid" ] && [ "$(ps -o comm= -p "$pid" 2>/dev/null)" != ssh ]; then pid=""; fi
+    fi
+    echo "$pid"
+}
+
+cmd_up() {
+    if [ "${1:-}" = -o ] || [ "${1:-}" = --open ]; then open_browser=1; shift; fi
+    if [ $# -eq 0 ]; then cmd_pick up; return; fi
+    local n t lport rport url
+    for n in "$@"; do
+        t=$(resolve_tunnel "$n") || exit 1
+        read -r lport rport < <(saved_forward "$t") || true
+        [[ ${lport:-} =~ ^[0-9]+$ ]] || die "'$t' has no LocalForward."
+        url=$(web_url "$t" "$lport")
+        [ "$rport" = 80 ] || [ "$rport" = 8080 ] || url="127.0.0.1:$lport (port $rport)"
+        if port_busy "$lport"; then
+            [ -n "$(tunnel_pid "$lport")" ] || die "port $lport is in use by another program, so $t cannot open."
+            echo "$t is already open: $url"
+        else
+            ssh -f -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 "$t" \
+                || die "could not open $t."
+            echo "Opened $t: $url"
+        fi
+        if [ "$open_browser" = 1 ] && [[ $url == http* ]]; then
+            open "$url" 2>/dev/null || xdg-open "$url" >/dev/null 2>&1 || true
+        fi
+    done
+    echo "Close with: $PROG down ${*%-tunnel}"
+}
+
+cmd_down() {
+    local names=() n t lport rport pid closed=0
+    if [ $# -eq 0 ]; then
+        while read -r n; do names+=("$n"); done < <(saved_tunnels)
+    else
+        for n in "$@"; do t=$(resolve_tunnel "$n") || exit 1; names+=("$t"); done
+    fi
+    for t in "${names[@]}"; do
+        read -r lport rport < <(saved_forward "$t") || true
+        [[ ${lport:-} =~ ^[0-9]+$ ]] || continue
+        pid=$(tunnel_pid "$lport")
+        if [ -n "$pid" ]; then
+            kill "$pid" && echo "Closed $t." && closed=$((closed + 1))
+        elif [ $# -gt 0 ]; then
+            echo "$t is not open."
+        fi
+    done
+    if [ $# -eq 0 ] && [ $closed = 0 ]; then echo "No saved tunnel is open."; fi
+    return 0
 }
 
 # --- Version and update -----------------------------------------------------
@@ -814,11 +900,13 @@ case "${1:-}" in
             echo "Your saved tunnels"
             show_tunnels
             echo
-            echo "Open one with: $PROG <host>, or pick from a list: $PROG open"
+            echo "Open one with: $PROG up <host>. Close it with: $PROG down <host>."
         fi
         exit 0 ;;
     -h|--help|help) usage; exit 0 ;;
-    open) shift; if [ $# -eq 0 ]; then cmd_pick; fi ;;
+    open) shift; if [ $# -eq 0 ]; then cmd_pick open; fi ;;
+    up)   shift; cmd_up "$@"; exit ;;
+    down) shift; cmd_down "$@"; exit ;;
     -v|--version|version) cmd_version; exit 0 ;;
     update) shift; cmd_update; exit ;;
     list) shift; cmd_list "$@"; exit ;;
