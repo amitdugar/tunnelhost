@@ -83,6 +83,14 @@ A key in a password manager is a backup: if you lose your computer, the key is s
    export SSH_AUTH_SOCK="$HOME/.bitwarden-ssh-agent.sock"
    ```
 
+   If Bitwarden came from the Mac App Store, use this line instead:
+
+   ```
+   export SSH_AUTH_SOCK="$HOME/Library/Containers/com.bitwarden.desktop/Data/.bitwarden-ssh-agent.sock"
+   ```
+
+   Open a new terminal. Run `ssh-add -L` to check that it lists the key.
+
 4. Add the key to the server:
 
    ```
